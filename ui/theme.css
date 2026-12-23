@@ -1,0 +1,31 @@
+/* Style allégé. Désactivable dans les paramètres. */
+
+/* Tout ce qui redessine l'écran en continu est coupé, sauf les indicateurs
+   de chargement. */
+*:not(tp-yt-paper-spinner-lite, tp-yt-paper-spinner-lite *),
+*::before,
+*::after {
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  backdrop-filter: none !important;
+}
+
+/* Encarts promotionnels du site. Les annonces ne sont pas touchées. */
+ytmusic-mealbar-promo-renderer,
+ytmusic-statement-banner-renderer {
+  display: none !important;
+}
+
+/* Barres de défilement discrètes. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4a4a transparent;
+}
+
+/* Barre de progression couleur Sillon. */
+ytmusic-player-bar #progress-bar #primaryProgress,
+ytmusic-player-bar #progress-bar .slider-knob-inner {
+  background: #f2a541 !important;
+}

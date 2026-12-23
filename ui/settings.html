@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Paramètres de Sillon</title>
+<style>
+  :root { color-scheme: dark; --bg:#181716; --line:#33302d; --text:#f1ede8; --dim:#a8a19a; --amber:#f2a541; --bad:#ff9a85; }
+  * { box-sizing: border-box; }
+  html { scrollbar-width:thin; scrollbar-color:#4a4540 transparent; }
+  body { margin:0; padding:24px; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",sans-serif; }
+  h1 { font-size:18px; font-weight:600; margin:0 0 4px; }
+  p { margin:0 0 14px; color:var(--dim); }
+  section + section { margin-top:28px; }
+  .row { display:flex; align-items:center; gap:8px; padding:8px 0; border-top:1px solid var(--line); }
+  .name { flex:1; min-width:0; }
+  .taken { display:block; color:var(--bad); font-size:12px; }
+  button { font:inherit; color:var(--text); background:#24221f; border:1px solid var(--line); border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button:hover { border-color:#5a544d; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--amber); outline-offset:2px; }
+  button:disabled { opacity:.35; cursor:default; }
+  .keys { min-width:170px; }
+  .keys.empty { color:var(--dim); }
+  .keys.capturing { border-color:var(--amber); color:var(--amber); }
+  #notice { min-height:21px; margin:12px 0; color:var(--bad); }
+  label { display:flex; gap:10px; align-items:flex-start; cursor:pointer; }
+  label + label { margin-top:14px; }
+  input { accent-color:var(--amber); width:16px; height:16px; margin:3px 0 0; }
+  small { display:block; color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+<section>
+  <h1>Raccourcis en jeu</h1>
+  <p>Clique sur une combinaison, puis appuie sur les touches voulues. Échap annule.</p>
+  <div id="rows"></div>
+  <div id="notice" role="status"></div>
+  <button id="reset">Réinitialiser les raccourcis</button>
+</section>
+<section>
+  <h1>YouTube Music</h1>
+  <label><input type="checkbox" id="ads"><span>Bloquer les publicités
+    <small>Prend effet au morceau suivant. À désactiver si la lecture se bloque.</small></span></label>
+  <label><input type="checkbox" id="light"><span>Style allégé
+    <small>Coupe les animations et les effets. À désactiver si le site s'affiche mal.</small></span></label>
+</section>
+<script>
+  const send = (m) => window.ipc.postMessage(JSON.stringify(m));
+  const $ = (id) => document.getElementById(id);
+  let capturing = null;
+  let swallowKeyup = false;
+
+  const stopCapture = () => { capturing = null; };
+
+  function render({ rows, light_style, ad_filter, notice }) {
+    stopCapture();
+    const focused = document.activeElement?.dataset?.key;
+    $('light').checked = light_style;
+    $('ads').checked = ad_filter;
+    $('notice').textContent = notice ?? '';
+    $('rows').replaceChildren(...rows.map((r) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = r.label;
+      if (r.taken) {
+        const t = document.createElement('span');
+        t.className = 'taken';
+        t.textContent = 'Déjà pris par une autre application';
+        name.append(t);
+      }
+      const keys = document.createElement('button');
+      keys.className = r.keys ? 'keys' : 'keys empty';
+      keys.textContent = r.keys ?? 'Aucun';
+      keys.dataset.key = r.action;
+      keys.setAttribute('aria-label', `${r.label} : ${r.keys ?? 'aucun raccourci'}. Modifier`);
+      keys.onclick = () => {
+        if (capturing) return;
+        capturing = r.action;
+        keys.classList.add('capturing');
+        keys.textContent = 'Appuie sur les touches…';
+        $('notice').textContent = '';
+        send({ type: 'capture_start' });
+      };
+      const clear = document.createElement('button');
+      clear.textContent = 'Effacer';
+      clear.disabled = !r.keys;
+      clear.setAttribute('aria-label', `Effacer le raccourci : ${r.label}`);
+      clear.onclick = () => send({ type: 'clear', action: r.action });
+      row.append(name, keys, clear);
+      return row;
+    }));
+    if (focused) document.querySelector(`[data-key="${focused}"]`)?.focus();
+  }
+
+  const cancel = () => { if (capturing) { stopCapture(); send({ type: 'capture_end' }); } };
+
+  addEventListener('keydown', (e) => {
+    if (!capturing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (e.key === 'Escape') return cancel();
+    // Attend la vraie touche : Ctrl, Alt, Maj et Windows seuls ne suffisent pas.
+    if (['Control', 'Alt', 'AltGraph', 'Shift', 'Meta'].includes(e.key)) return;
+    const action = capturing;
+    swallowKeyup = true;
+    stopCapture();
+    send({ type: 'set', action, hotkey: { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, vk: e.keyCode } });
+  }, true);
+  // Empêche Espace ou Entrée de recliquer sur le bouton au relâchement.
+  addEventListener('keyup', (e) => {
+    if (capturing || swallowKeyup) e.preventDefault();
+    swallowKeyup = false;
+  }, true);
+  addEventListener('blur', cancel);
+
+  $('reset').onclick = () => send({ type: 'reset' });
+  $('ads').onchange = (e) => send({ type: 'ad_filter', value: e.target.checked });
+  $('light').onchange = (e) => send({ type: 'light_style', value: e.target.checked });
+  send({ type: 'ready' });
+</script>
+</body>
+</html>
